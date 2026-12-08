@@ -19,6 +19,11 @@ Small tables use plain list comprehensions, which are faster there.
 For small capacities many items share a weight; then only the best
 floor(W / w) values of each weight can ever be taken, which shrinks n
 before the capacity DP runs.
+
+Identical (weight, value) pairs are first merged into binary-split
+bundles (k copies become bundles of 1, 2, 4, ... copies), which keeps
+every reachable (weight, value) pair intact while shrinking n whenever
+duplicates are common.
 """
 
 import os
@@ -169,11 +174,37 @@ def _group_by_weight(items, cap):
     return out
 
 
+def _compress_duplicates(items):
+    """Merge identical (weight, value) pairs into binary-split bundles.
+
+    k copies of (w, v) become items (c*w, c*v) for bundle sizes c of
+    1, 2, 4, ... plus the remainder; every count 0..k is a sum of a
+    subcollection of those sizes, so the set of reachable (weight,
+    value) pairs — and hence the optimum — is unchanged, while n
+    shrinks.  Total weight and total value are preserved.
+    """
+    counts = {}
+    for wv in items:
+        counts[wv] = counts.get(wv, 0) + 1
+    if len(counts) == len(items):
+        return items
+    out = []
+    for (w, v), k in counts.items():
+        take = 1
+        while k:
+            c = take if take < k else k
+            out.append((w * c, v * c))
+            k -= c
+            take <<= 1
+    return out
+
+
 def _solve_case(items, total_w, total_v, cap_limit):
     if not items:
         return 0
     if total_w <= cap_limit:
         return total_v
+    items = _compress_duplicates(items)
     n = len(items)
     eff_cap = cap_limit if cap_limit < total_w else total_w
     cap_cells = n * (eff_cap + 1)
